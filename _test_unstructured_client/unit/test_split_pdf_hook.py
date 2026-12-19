@@ -14,6 +14,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 import requests  # type: ignore[import-untyped]
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import RectangleObject
 from requests_toolbelt import MultipartDecoder  # type: ignore[import-untyped]
 
 from unstructured_client._hooks.custom import form_utils, pdf_utils, request_utils
@@ -28,6 +30,7 @@ from unstructured_client._hooks.custom.split_pdf_hook import (
     DEFAULT_CONCURRENCY_LEVEL,
     DEFAULT_STARTING_PAGE_NUMBER,
     MAX_CONCURRENCY_LEVEL,
+    MAX_PAGE_LENGTH,
     MAX_PAGES_PER_SPLIT,
     MIN_PAGES_PER_SPLIT,
     SPLIT_PDF_HEADER_PREFIX,
@@ -378,6 +381,27 @@ def test_unit_get_page_range_returns_valid_range(page_range, expected_result):
         return
 
     assert result == expected_result
+
+
+@pytest.mark.parametrize("origin", [0.0, 1000.0, 5000.0])
+def test_unit_trim_large_pages_keeps_top_of_page_for_offset_mediabox(origin):
+    """A tall page keeps its top MAX_PAGE_LENGTH points wherever its MediaBox starts."""
+    height = MAX_PAGE_LENGTH + 1000
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=height)
+    page.mediabox = RectangleObject([0, origin, 612, origin + height])
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    buffer.seek(0)
+
+    trimmed = SplitPdfHook()._trim_large_pages(PdfReader(buffer), {"strategy": "hi_res"})
+
+    assert [float(value) for value in trimmed.pages[0].mediabox] == [
+        0.0,
+        origin + 1000.0,
+        612.0,
+        origin + height,
+    ]
 
 
 async def _request_mock(

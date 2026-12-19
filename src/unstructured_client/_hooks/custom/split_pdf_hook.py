@@ -1118,7 +1118,6 @@ class SplitPdfHook(SDKInitHook, BeforeRequestHook, AfterSuccessHook, AfterErrorH
         # trims large pages that exceed the maximum supported height for processing
         for page in pdf.pages:
             if page.mediabox.height >= max_page_length:
-                page.mediabox.top = page.mediabox.height
                 page.mediabox.bottom = page.mediabox.top - max_page_length
             w.add_page(page)
 
